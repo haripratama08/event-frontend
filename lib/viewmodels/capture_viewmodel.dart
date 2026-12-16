@@ -214,6 +214,20 @@ class CaptureViewModel extends ChangeNotifier {
     }
   }
 
+  void swapPhotos(int oldIndex, int newIndex) {
+    if (oldIndex < 0 ||
+        oldIndex >= capturedPhotos.length ||
+        newIndex < 0 ||
+        newIndex >= capturedPhotos.length ||
+        oldIndex == newIndex) {
+      return;
+    }
+    final temp = capturedPhotos[oldIndex];
+    capturedPhotos[oldIndex] = capturedPhotos[newIndex];
+    capturedPhotos[newIndex] = temp;
+    notifyListeners();
+  }
+
   void setPrintCopies(int copies) {
     printCopies = copies;
     notifyListeners();

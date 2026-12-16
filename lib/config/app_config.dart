@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class AppConfig {
-  static String get boxId => dotenv.env['BOX_ID'] ?? 'box-a';
-  static String get boxTitle => dotenv.env['BOX_TITLE'] ?? 'Photobox A';
+  static String get boxId => dotenv.env['BOX_ID'] ?? 'box-event';
+  static String get boxTitle => dotenv.env['BOX_TITLE'] ?? 'Photobox Event';
   static String get socketBaseUrl =>
-      dotenv.env['SOCKET_BASE_URL'] ?? 'http://127.0.0.1:3000';
+      dotenv.env['SOCKET_BASE_URL'] ?? 'http://127.0.0.1:3005';
   static String get welcomeAsset =>
       dotenv.env['WELCOME_ASSET'] ?? 'assets/box_a/welcome_400.png';
 

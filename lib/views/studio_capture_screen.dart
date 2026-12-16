@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../viewmodels/capture_viewmodel.dart';
 import 'welcome_screen.dart';
 import 'settings_screen.dart';
+import 'qr_result_screen.dart';
 
 class StudioCaptureScreen extends StatelessWidget {
   final Map<String, dynamic> frameConfig;
@@ -41,7 +42,7 @@ class StudioCaptureScreen extends StatelessWidget {
                   color: AppConfig.primaryColor, strokeWidth: 4),
               const SizedBox(height: 30),
               Text(
-                "Mencetak & Mengirim Foto...",
+                "Memproses Foto & Menyiapkan QR...",
                 style: TextStyle(
                     color: Colors.white.withOpacity(0.9), fontSize: 18),
               ),
@@ -53,21 +54,34 @@ class StudioCaptureScreen extends StatelessWidget {
 
     await Future.delayed(const Duration(milliseconds: 300));
 
-    // Langsung kirim data ke Node.js tanpa render RepaintBoundary
-    context.read<SocketService>().emit('send-results', {
+    final socket = context.read<SocketService>();
+
+    socket.once('session-results-ready', (data) {
+      final payload =
+          data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+      Navigator.of(context, rootNavigator: true).pop(); // Tutup loading dialog
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (context) => QRResultScreen(
+            sessionId: payload['sessionId']?.toString() ?? 'EVT_SESSION',
+            downloadUrl: payload['downloadUrl']?.toString() ?? '',
+            qrCodeDataUrl: payload['qrCodeDataUrl']?.toString(),
+            collageUrl: payload['collageUrl']?.toString(),
+            printCopies: vm.printCopies,
+          ),
+        ),
+      );
+    });
+
+    // Kirim data ke Node.js
+    socket.emit('send-results', {
       'userName': userName,
       'userWA': userWA,
       'userEmail': userEmail,
       'photos': vm.capturedPhotos,
       'printCopies': vm.printCopies,
       'frameName': frameConfig['name'],
-    });
-
-    Future.delayed(const Duration(seconds: 4), () {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (context) => const WelcomeScreen()),
-        (route) => false,
-      );
+      'generateGif': true,
     });
   }
 
@@ -108,7 +122,15 @@ class StudioCaptureScreen extends StatelessWidget {
               title: Row(
                 children: [
                   _buildCameraStatus(vm),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
+                  _buildGlassPill(
+                    icon: Icons.flag_rounded,
+                    text: isAllCaptured
+                        ? "Langkah 4/4: Cetak"
+                        : "Langkah 3/4: Pose",
+                    color: AppConfig.primaryColor,
+                  ),
+                  const SizedBox(width: 10),
                   _buildGlassPill(
                     icon: Icons.photo_library_rounded,
                     text:
@@ -478,6 +500,9 @@ class StudioCaptureScreen extends StatelessWidget {
   }
 
   Widget _buildCaptureButton(CaptureViewModel vm) {
+    final currentPose = vm.capturedPhotos.length + 1;
+    final totalPoses = frameConfig['slot_count'] ?? 4;
+
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -485,18 +510,18 @@ class StudioCaptureScreen extends StatelessWidget {
           GestureDetector(
             onTap: vm.startCaptureSequence,
             child: Container(
-              width: 106,
-              height: 106,
+              width: 114,
+              height: 114,
               padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.black.withOpacity(0.28),
+                color: Colors.black.withOpacity(0.35),
                 border: Border.all(color: Colors.white, width: 4),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.45),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
+                    color: AppConfig.primaryColor.withOpacity(0.5),
+                    blurRadius: 30,
+                    offset: const Offset(0, 8),
                   ),
                 ],
               ),
@@ -509,25 +534,26 @@ class StudioCaptureScreen extends StatelessWidget {
                 child: const Icon(
                   Icons.camera_alt_rounded,
                   color: Colors.white,
-                  size: 38,
+                  size: 44,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.62),
-              borderRadius: BorderRadius.circular(20),
+              color: Colors.black.withOpacity(0.7),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: Colors.white.withOpacity(0.18)),
             ),
-            child: const Text(
-              'AMBIL FOTO',
-              style: TextStyle(
+            child: Text(
+              'AMBIL FOTO (POSE $currentPose/$totalPoses)',
+              style: const TextStyle(
                 color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.4,
+                fontSize: 14,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 1.2,
               ),
             ),
           ),
@@ -549,14 +575,27 @@ class StudioCaptureScreen extends StatelessWidget {
           Icon(Icons.auto_awesome_mosaic_rounded,
               color: AppConfig.primaryColor, size: 22),
           const SizedBox(width: 10),
-          const Expanded(
-            child: Text(
-              'Preview Frame',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Preview Frame',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  'Tahan & geser foto untuk tukar slot',
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.6),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
             ),
           ),
           Container(
@@ -691,46 +730,103 @@ class StudioCaptureScreen extends StatelessWidget {
                   if (index >= vm.capturedPhotos.length)
                     return const SizedBox.shrink();
                   final slot = slots[index] as Map<String, dynamic>;
+                  final slotWidth = constraints.maxWidth * (slot['w'] as double);
+                  final slotHeight = constraints.maxHeight * (slot['h'] as double);
                   return Positioned(
                     top: constraints.maxHeight * (slot['t'] as double),
                     left: constraints.maxWidth * (slot['l'] as double),
-                    width: constraints.maxWidth * (slot['w'] as double),
-                    height: constraints.maxHeight * (slot['h'] as double),
-                    child: Container(
-                      clipBehavior: Clip.hardEdge,
-                      decoration: const BoxDecoration(color: Color(0xFF121212)),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          InteractiveViewer(
-                            panEnabled: true,
-                            minScale: 0.5,
-                            maxScale: 4.0,
-                            child: Transform.flip(
-                              flipX: vm.isMirror,
-                              child: Image.network(vm.capturedPhotos[index],
-                                  fit: BoxFit.cover),
-                            ),
-                          ),
-                          if (!vm.isFinalizing)
-                            Positioned(
-                              top: 5,
-                              right: 5,
-                              child: GestureDetector(
-                                onTap: () => vm.removePhoto(index),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: Colors.redAccent.withOpacity(0.9),
-                                    shape: BoxShape.circle,
+                    width: slotWidth,
+                    height: slotHeight,
+                    child: DragTarget<int>(
+                      onWillAccept: (fromIndex) =>
+                          fromIndex != null && fromIndex != index,
+                      onAccept: (fromIndex) {
+                        vm.swapPhotos(fromIndex, index);
+                      },
+                      builder: (context, candidateData, rejectedData) {
+                        final isHovered = candidateData.isNotEmpty;
+                        return LongPressDraggable<int>(
+                          data: index,
+                          feedback: Material(
+                            color: Colors.transparent,
+                            child: Container(
+                              width: slotWidth * 1.05,
+                              height: slotHeight * 1.05,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                    color: Colors.amberAccent, width: 2),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.6),
+                                    blurRadius: 15,
+                                    offset: const Offset(0, 5),
                                   ),
-                                  padding: const EdgeInsets.all(6),
-                                  child: const Icon(Icons.close,
-                                      color: Colors.white, size: 16),
-                                ),
+                                ],
+                              ),
+                              clipBehavior: Clip.hardEdge,
+                              child: Image.network(
+                                vm.capturedPhotos[index],
+                                fit: BoxFit.cover,
                               ),
                             ),
-                        ],
-                      ),
+                          ),
+                          childWhenDragging: Opacity(
+                            opacity: 0.35,
+                            child: Container(
+                              color: Colors.black,
+                              child: const Center(
+                                child: Icon(Icons.swap_horiz_rounded,
+                                    color: Colors.white70, size: 24),
+                              ),
+                            ),
+                          ),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            clipBehavior: Clip.hardEdge,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF121212),
+                              border: isHovered
+                                  ? Border.all(
+                                      color: Colors.amberAccent, width: 2.5)
+                                  : null,
+                            ),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                InteractiveViewer(
+                                  panEnabled: true,
+                                  minScale: 0.8,
+                                  maxScale: 3.5,
+                                  child: Transform.flip(
+                                    flipX: vm.isMirror,
+                                    child: Image.network(
+                                        vm.capturedPhotos[index],
+                                        fit: BoxFit.cover),
+                                  ),
+                                ),
+                                if (!vm.isFinalizing)
+                                  Positioned(
+                                    top: 5,
+                                    right: 5,
+                                    child: GestureDetector(
+                                      onTap: () => vm.removePhoto(index),
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: Colors.redAccent.withOpacity(0.9),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        padding: const EdgeInsets.all(6),
+                                        child: const Icon(Icons.close,
+                                            color: Colors.white, size: 16),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   );
                 }),
@@ -778,22 +874,46 @@ class StudioCaptureScreen extends StatelessWidget {
                 mainAxisSize:
                     MainAxisSize.min, // Tinggi otomatis menyesuaikan isi
                 children: [
-                  const Text(
-                    "Hasil Jepretan",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.2,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppConfig.primaryColor.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                              color: AppConfig.primaryColor.withOpacity(0.4)),
+                        ),
+                        child: Text(
+                          "Pose ${vm.capturedPhotos.length + 1} / ${frameConfig['slot_count']}",
+                          style: TextStyle(
+                            color: AppConfig.primaryColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Text(
+                        "Hasil Jepretan",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.1,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   Container(
                     height: 320, // Preview foto dibuat lebih kecil
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(15),
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                          color: Colors.white.withOpacity(0.3), width: 2),
+                          color: Colors.white.withOpacity(0.25), width: 2),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: Transform.flip(
@@ -802,46 +922,58 @@ class StudioCaptureScreen extends StatelessWidget {
                           fit: BoxFit.cover),
                     ),
                   ),
-                  const SizedBox(height: 35),
+                  const SizedBox(height: 28),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           side: BorderSide(
-                              color: Colors.white.withOpacity(0.6), width: 2),
+                              color: Colors.amberAccent.withOpacity(0.8),
+                              width: 2),
+                          backgroundColor: Colors.amber.withOpacity(0.08),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 25, vertical: 15),
+                              horizontal: 26, vertical: 18),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15)),
+                              borderRadius: BorderRadius.circular(16)),
                         ),
                         icon: const Icon(Icons.refresh_rounded,
-                            color: Colors.white, size: 22),
+                            color: Colors.amberAccent, size: 24),
                         onPressed: vm.retakePhoto,
-                        label: const Text("ULANGI",
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold)),
+                        label: const Text(
+                          "ULANGI FOTO",
+                          style: TextStyle(
+                            color: Colors.amberAccent,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
                       ),
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xff0000cd),
+                          backgroundColor: AppConfig.primaryColor,
+                          foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 25, vertical: 15),
+                              horizontal: 28, vertical: 18),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15)),
+                              borderRadius: BorderRadius.circular(16)),
                           elevation: 10,
-                          shadowColor: const Color(0xff0000cd).withOpacity(0.5),
+                          shadowColor:
+                              AppConfig.primaryColor.withOpacity(0.55),
                         ),
                         icon: const Icon(Icons.check_circle_outline,
-                            color: Colors.white, size: 22),
+                            color: Colors.white, size: 24),
                         onPressed: vm.acceptPhoto,
-                        label: const Text("SIMPAN",
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold)),
+                        label: const Text(
+                          "SIMPAN & LANJUT",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
                       ),
                     ],
                   )
@@ -936,7 +1068,7 @@ class StudioCaptureScreen extends StatelessWidget {
                       height: 85,
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? const Color(0xff0000cd)
+                            ? AppConfig.primaryColor
                             : const Color(0xFF1A1A1A),
                         shape: BoxShape.circle,
                         border: Border.all(
@@ -948,7 +1080,7 @@ class StudioCaptureScreen extends StatelessWidget {
                             ? [
                                 BoxShadow(
                                     color:
-                                        const Color(0xff0000cd).withOpacity(0.5),
+                                        AppConfig.primaryColor.withOpacity(0.55),
                                     blurRadius: 20,
                                     offset: const Offset(0, 8))
                               ]
@@ -1005,10 +1137,10 @@ class StudioCaptureScreen extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                 decoration: BoxDecoration(
-                  color: const Color(0xff0000cd).withOpacity(0.2),
+                  color: AppConfig.primaryColor.withOpacity(0.2),
                   borderRadius: BorderRadius.circular(20),
                   border:
-                      Border.all(color: const Color(0xff0000cd), width: 1.5),
+                      Border.all(color: AppConfig.primaryColor, width: 1.5),
                 ),
                 child: Text(
                   "Jumlah Cetak: ${vm.printCopies} Lembar",

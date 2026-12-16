@@ -149,6 +149,8 @@ void _bridgeLinuxScaleTouch(Offset position) {
 }
 
 class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+
   @override
   Set<PointerDeviceKind> get dragDevices => {
         PointerDeviceKind.touch,
@@ -158,6 +160,8 @@ class AppScrollBehavior extends MaterialScrollBehavior {
         PointerDeviceKind.unknown,
       };
 }
+
+typedef PhotoboxScrollBehavior = AppScrollBehavior;
 
 class PhotoboxProApp extends StatelessWidget {
   const PhotoboxProApp({Key? key}) : super(key: key);

@@ -6,7 +6,7 @@ import 'package:photobox_pro/services/socket_services.dart';
 import 'package:photobox_pro/widgets/app_close_button.dart';
 import 'package:provider/provider.dart';
 
-import 'registration_screen.dart';
+import 'frame_selection_screen.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({Key? key}) : super(key: key);
@@ -24,7 +24,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     'printer',
     'storage',
     'frames',
-    'whatsapp'
+    'network'
   ];
 
   static const _checkLabels = {
@@ -34,7 +34,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     'printer': 'Printer Foto',
     'storage': 'Penyimpanan Foto',
     'frames': 'Folder Frame',
-    'whatsapp': 'WhatsApp Service',
+    'network': 'Koneksi QR',
   };
 
   static const _checkIcons = {
@@ -44,7 +44,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     'printer': Icons.print_rounded,
     'storage': Icons.folder_special_rounded,
     'frames': Icons.photo_library_rounded,
-    'whatsapp': Icons.chat_rounded,
+    'network': Icons.qr_code_2_rounded,
   };
 
   Timer? _preflightTimeout;
@@ -65,10 +65,10 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     super.initState();
     _pulseController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2400),
+      duration: const Duration(milliseconds: 2200),
     )..repeat(reverse: true);
 
-    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.03).animate(
+    _pulseAnimation = Tween<double>(begin: 1.0, end: 1.04).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
@@ -129,9 +129,163 @@ class _WelcomeScreenState extends State<WelcomeScreen>
 
   void _startSession() {
     if (!_ready || _checking) return;
+    _showFastNameInputDialog();
+  }
+
+  void _proceedToSession(String rawName) {
+    final cleanName = rawName.trim().isEmpty ? 'GUEST' : rawName.trim();
+
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => const RegistrationScreen()),
+      MaterialPageRoute(
+        builder: (context) => FrameSelectionScreen(
+          userName: cleanName,
+          userWA: '',
+          userEmail: '',
+        ),
+      ),
+    );
+  }
+
+  void _showFastNameInputDialog() {
+    final nameController = TextEditingController();
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: const Color(0xFF141724),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(color: Color(0xFF282F48), width: 1.5),
+        ),
+        titlePadding: const EdgeInsets.fromLTRB(28, 28, 28, 10),
+        contentPadding: const EdgeInsets.fromLTRB(28, 10, 28, 20),
+        actionsPadding: const EdgeInsets.fromLTRB(28, 10, 28, 28),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppConfig.primaryColor.withOpacity(0.2),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.person_rounded,
+                  color: AppConfig.primaryColor, size: 28),
+            ),
+            const SizedBox(width: 14),
+            const Expanded(
+              child: Text(
+                "Masukkan Nama Tamu",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Nama memudahkan Anda mencari & mengklaim file foto jika kedaluwarsa.",
+              style: TextStyle(
+                color: Colors.white.withOpacity(0.65),
+                fontSize: 14,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 18),
+            TextField(
+              controller: nameController,
+              autofocus: true,
+              maxLength: 15,
+              textCapitalization: TextCapitalization.words,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: const Color(0xFF0C0E17),
+                hintText: "Contoh: Budi, Sarah",
+                hintStyle: TextStyle(color: Colors.white.withOpacity(0.3)),
+                counterStyle: TextStyle(color: Colors.white.withOpacity(0.4)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: Color(0xFF282F48)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide:
+                      BorderSide(color: AppConfig.primaryColor, width: 2),
+                ),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Colors.white.withOpacity(0.25)),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: () {
+                    Navigator.pop(dialogCtx);
+                    _proceedToSession('GUEST');
+                  },
+                  child: const Text(
+                    "LEWATI (GUEST)",
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppConfig.primaryColor,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    elevation: 6,
+                  ),
+                  onPressed: () {
+                    final name = nameController.text.trim();
+                    Navigator.pop(dialogCtx);
+                    _proceedToSession(name);
+                  },
+                  child: const Text(
+                    "LANJUTKAN",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -181,8 +335,11 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           _buildStartButton(),
-                          const SizedBox(height: 18),
-                          _buildPreflightPanel(),
+                          const SizedBox(height: 16),
+                          if (_ready && !_showDetails)
+                            _buildCompactStatusPill()
+                          else
+                            _buildPreflightPanel(),
                         ],
                       ),
                     ),
@@ -223,70 +380,174 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             : const Color(0xFF0039C8).withOpacity(0.45))
         : Colors.transparent;
 
-    return ScaleTransition(
-      scale: _ready ? _pulseAnimation : const AlwaysStoppedAnimation(1.0),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(45),
-          boxShadow: _ready
-              ? [
-                  BoxShadow(
-                    color: shadowColor,
-                    blurRadius: 32,
-                    spreadRadius: 2,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : [],
-        ),
-        child: ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 64, vertical: 22),
-            backgroundColor: btnBg,
-            foregroundColor: btnFg,
-            disabledBackgroundColor: const Color(0xFF1E202B).withOpacity(0.85),
-            disabledForegroundColor: Colors.white38,
-            elevation: _ready ? 14 : 0,
-            side: BorderSide(color: borderColor, width: 2.5),
-            shape: RoundedRectangleBorder(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ScaleTransition(
+          scale: _ready ? _pulseAnimation : const AlwaysStoppedAnimation(1.0),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(45),
+              boxShadow: _ready
+                  ? [
+                      BoxShadow(
+                        color: shadowColor,
+                        blurRadius: 36,
+                        spreadRadius: 3,
+                        offset: const Offset(0, 6),
+                      ),
+                    ]
+                  : [],
             ),
-          ),
-          onPressed: _ready ? _startSession : null,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_checking) ...[
-                SizedBox(
-                  width: 26,
-                  height: 26,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.8,
-                    color: btnFg,
-                  ),
-                ),
-                const SizedBox(width: 14),
-              ] else if (_ready) ...[
-                Icon(
-                  Icons.play_arrow_rounded,
-                  color: btnFg,
-                  size: 34,
-                ),
-                const SizedBox(width: 8),
-              ],
-              Text(
-                _checking ? 'MEMERIKSA...' : 'START',
-                style: TextStyle(
-                  color: btnFg,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 2.0,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 68, vertical: 24),
+                backgroundColor: btnBg,
+                foregroundColor: btnFg,
+                disabledBackgroundColor:
+                    const Color(0xFF1E202B).withOpacity(0.85),
+                disabledForegroundColor: Colors.white38,
+                elevation: _ready ? 14 : 0,
+                side: BorderSide(color: borderColor, width: 2.5),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(45),
                 ),
               ),
-            ],
+              onPressed: _ready ? _startSession : null,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_checking) ...[
+                    SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3.0,
+                        color: btnFg,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                  ] else if (_ready) ...[
+                    Icon(
+                      Icons.camera_alt_rounded,
+                      color: btnFg,
+                      size: 34,
+                    ),
+                    const SizedBox(width: 14),
+                  ],
+                  Text(
+                    _checking ? 'MEMERIKSA SISTEM...' : 'SENTUH UNTUK MULAI',
+                    style: TextStyle(
+                      color: btnFg,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
+        if (_ready) ...[
+          const SizedBox(height: 12),
+          Text(
+            "Ketuk layar untuk memulai pengalaman photobox Anda",
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: _isBoxA
+                  ? const Color(0xFFFFE0B2)
+                  : Colors.white.withOpacity(0.9),
+              shadows: const [
+                Shadow(color: Colors.black54, blurRadius: 6),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildCompactStatusPill() {
+    final Color pillBg = _isBoxA
+        ? const Color(0xDD300500)
+        : const Color(0xDD002277);
+
+    final Color textColor = _isBoxA ? Colors.white : Colors.white;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: pillBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: const Color(0xFF00E676).withOpacity(0.4),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.35),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 9,
+            height: 9,
+            decoration: const BoxDecoration(
+              color: Color(0xFF00E676),
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(color: Color(0xFF00E676), blurRadius: 6),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            "Sistem Siap Digunakan",
+            style: TextStyle(
+              color: textColor,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 10),
+          InkWell(
+            onTap: () => setState(() => _showDetails = true),
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.info_outline_rounded,
+                      color: Colors.white70, size: 14),
+                  SizedBox(width: 4),
+                  Text(
+                    "Status",
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -296,17 +557,13 @@ class _WelcomeScreenState extends State<WelcomeScreen>
         ? const Color(0xDD300500)
         : const Color(0xEEFFFFFF);
 
-    final Color panelBorder = _isBoxA
-        ? const Color(0x55F5C500)
-        : const Color(0x350039C8);
-
     final Color titleColor = _isBoxA ? Colors.white : const Color(0xFF0039C8);
     final Color subtitleColor = _isBoxA
         ? const Color(0xFFFFF0C2).withOpacity(0.8)
         : const Color(0xFF0039C8).withOpacity(0.75);
 
     return Container(
-      width: 500,
+      width: 520,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       decoration: BoxDecoration(
         color: panelBg,
@@ -458,7 +715,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             ),
           ],
 
-          // Quick Hardware Summary Chips (Always Visible)
+          // Quick Hardware Summary Chips (Always Visible when panel is open)
           if (!_checking) ...[
             const SizedBox(height: 10),
             Container(
@@ -466,7 +723,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
               color: titleColor.withOpacity(0.12),
             ),
             const SizedBox(height: 8),
-            _buildQuickHardwareChips(),
+            _buildQuickHardwareChips(titleColor),
           ],
 
           // Expandable Detailed Checklist Rows
@@ -490,7 +747,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     );
   }
 
-  Widget _buildQuickHardwareChips() {
+  Widget _buildQuickHardwareChips(Color titleColor) {
     final primaryChecks = ['camera', 'printer', 'api', 'storage'];
     return Wrap(
       spacing: 8,
