@@ -216,6 +216,20 @@ class _FrameSelectionScreenState extends State<FrameSelectionScreen> {
       );
     }
 
+    if (vm.error != null) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(vm.error!, textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 18)),
+            const SizedBox(height: 20),
+            ElevatedButton(onPressed: vm.fetchFrames, child: const Text('Coba lagi')),
+          ],
+        ),
+      );
+    }
+
     if (vm.frames.isEmpty) {
       return Center(
         child: Column(
