@@ -87,27 +87,36 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     final socket = context.read<SocketService>();
     socket.once('preflight-result', (data) {
       if (!mounted) return;
-      _preflightTimeout?.cancel();
-      final payload =
+      try {
+        final payload =
           data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
-      final checks = payload['checks'] is Map
+        final checks = payload['checks'] is Map
           ? Map<String, dynamic>.from(payload['checks'] as Map)
           : <String, dynamic>{};
-      setState(() {
-        _checks = checks;
-        _checking = false;
-        _ready = payload['ok'] == true;
-        _error = payload['error'] as String?;
-      });
-      final printer = checks['printer'] is Map
+        final printer = checks['printer'] is Map
           ? Map<String, dynamic>.from(checks['printer'] as Map)
           : <String, dynamic>{};
-      _preflightRetry?.cancel();
-      if (printer['searching'] == true) {
-        _preflightRetry = Timer(const Duration(seconds: 3), _runPreflight);
+        final error = payload['error'];
+        _preflightTimeout?.cancel();
+        setState(() {
+          _checks = checks;
+          _checking = false;
+          _ready = payload['ok'] == true;
+          _error = error is String ? error : null;
+        });
+        _preflightRetry?.cancel();
+        if (printer['searching'] == true) {
+          _preflightRetry = Timer(const Duration(seconds: 3), _runPreflight);
+        }
+      } catch (_) {
+        _preflightTimeout?.cancel();
+        setState(() {
+          _checking = false;
+          _ready = false;
+          _error = 'Respons pemeriksaan sistem tidak dapat dibaca. Coba lagi.';
+        });
       }
     });
-    socket.emit('preflight-check');
 
     _preflightTimeout = Timer(const Duration(seconds: 8), () {
       if (!mounted || !_checking) return;
@@ -117,6 +126,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
         _error = 'API tidak merespons pemeriksaan kesiapan.';
       });
     });
+    socket.emit('preflight-check');
   }
 
   @override
