@@ -7,6 +7,7 @@ import 'package:photobox_pro/widgets/app_close_button.dart';
 import 'package:provider/provider.dart';
 
 import 'frame_selection_screen.dart';
+import '../widgets/custom_keyboard.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({Key? key}) : super(key: key);
@@ -21,7 +22,6 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     'api',
     'camera',
     'camera_port',
-    'printer',
     'storage',
     'frames',
     'network'
@@ -31,7 +31,6 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     'api': 'API / Port',
     'camera': 'Kamera Utama',
     'camera_port': 'Port Kamera',
-    'printer': 'Printer Foto',
     'storage': 'Penyimpanan Foto',
     'frames': 'Folder Frame',
     'network': 'Koneksi QR',
@@ -41,14 +40,12 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     'api': Icons.dns_rounded,
     'camera': Icons.camera_alt_rounded,
     'camera_port': Icons.settings_input_hdmi_rounded,
-    'printer': Icons.print_rounded,
     'storage': Icons.folder_special_rounded,
     'frames': Icons.photo_library_rounded,
     'network': Icons.qr_code_2_rounded,
   };
 
   Timer? _preflightTimeout;
-  Timer? _preflightRetry;
   Map<String, dynamic> _checks = {};
   bool _checking = true;
   bool _ready = false;
@@ -89,13 +86,10 @@ class _WelcomeScreenState extends State<WelcomeScreen>
       if (!mounted) return;
       try {
         final payload =
-          data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
+            data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
         final checks = payload['checks'] is Map
-          ? Map<String, dynamic>.from(payload['checks'] as Map)
-          : <String, dynamic>{};
-        final printer = checks['printer'] is Map
-          ? Map<String, dynamic>.from(checks['printer'] as Map)
-          : <String, dynamic>{};
+            ? Map<String, dynamic>.from(payload['checks'] as Map)
+            : <String, dynamic>{};
         final error = payload['error'];
         _preflightTimeout?.cancel();
         setState(() {
@@ -104,10 +98,6 @@ class _WelcomeScreenState extends State<WelcomeScreen>
           _ready = payload['ok'] == true;
           _error = error is String ? error : null;
         });
-        _preflightRetry?.cancel();
-        if (printer['searching'] == true) {
-          _preflightRetry = Timer(const Duration(seconds: 3), _runPreflight);
-        }
       } catch (_) {
         _preflightTimeout?.cancel();
         setState(() {
@@ -133,7 +123,6 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   void dispose() {
     _pulseController.dispose();
     _preflightTimeout?.cancel();
-    _preflightRetry?.cancel();
     super.dispose();
   }
 
@@ -158,145 +147,12 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   }
 
   void _showFastNameInputDialog() {
-    final nameController = TextEditingController();
-
-    showDialog(
+    showDialog<String>(
       context: context,
-      barrierDismissible: true,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: const Color(0xFF141724),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Color(0xFF282F48), width: 1.5),
-        ),
-        titlePadding: const EdgeInsets.fromLTRB(28, 28, 28, 10),
-        contentPadding: const EdgeInsets.fromLTRB(28, 10, 28, 20),
-        actionsPadding: const EdgeInsets.fromLTRB(28, 10, 28, 28),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppConfig.primaryColor.withOpacity(0.2),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(Icons.person_rounded,
-                  color: AppConfig.primaryColor, size: 28),
-            ),
-            const SizedBox(width: 14),
-            const Expanded(
-              child: Text(
-                "Masukkan Nama Tamu",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              "Nama memudahkan Anda mencari & mengklaim file foto jika kedaluwarsa.",
-              style: TextStyle(
-                color: Colors.white.withOpacity(0.65),
-                fontSize: 14,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 18),
-            TextField(
-              controller: nameController,
-              autofocus: true,
-              maxLength: 15,
-              textCapitalization: TextCapitalization.words,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: const Color(0xFF0C0E17),
-                hintText: "Contoh: Budi, Sarah",
-                hintStyle: TextStyle(color: Colors.white.withOpacity(0.3)),
-                counterStyle: TextStyle(color: Colors.white.withOpacity(0.4)),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: Color(0xFF282F48)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide:
-                      BorderSide(color: AppConfig.primaryColor, width: 2),
-                ),
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: Colors.white.withOpacity(0.25)),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: () {
-                    Navigator.pop(dialogCtx);
-                    _proceedToSession('GUEST');
-                  },
-                  child: const Text(
-                    "LEWATI (GUEST)",
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppConfig.primaryColor,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    elevation: 6,
-                  ),
-                  onPressed: () {
-                    final name = nameController.text.trim();
-                    Navigator.pop(dialogCtx);
-                    _proceedToSession(name);
-                  },
-                  child: const Text(
-                    "LANJUTKAN",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+      builder: (_) => const _GuestNameDialog(),
+    ).then((name) {
+      if (mounted && name != null) _proceedToSession(name);
+    });
   }
 
   @override
@@ -483,9 +339,8 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   }
 
   Widget _buildCompactStatusPill() {
-    final Color pillBg = _isBoxA
-        ? const Color(0xDD300500)
-        : const Color(0xDD002277);
+    final Color pillBg =
+        _isBoxA ? const Color(0xDD300500) : const Color(0xDD002277);
 
     final Color textColor = _isBoxA ? Colors.white : Colors.white;
 
@@ -563,9 +418,8 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   }
 
   Widget _buildPreflightPanel() {
-    final Color panelBg = _isBoxA
-        ? const Color(0xDD300500)
-        : const Color(0xEEFFFFFF);
+    final Color panelBg =
+        _isBoxA ? const Color(0xDD300500) : const Color(0xEEFFFFFF);
 
     final Color titleColor = _isBoxA ? Colors.white : const Color(0xFF0039C8);
     final Color subtitleColor = _isBoxA
@@ -675,7 +529,8 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                       color: titleColor.withOpacity(0.8),
                       size: 22,
                     ),
-                    onPressed: () => setState(() => _showDetails = !_showDetails),
+                    onPressed: () =>
+                        setState(() => _showDetails = !_showDetails),
                     tooltip: 'Detail Status',
                   ),
                   if (!_checking)
@@ -758,7 +613,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   }
 
   Widget _buildQuickHardwareChips(Color titleColor) {
-    final primaryChecks = ['camera', 'printer', 'api', 'storage'];
+    final primaryChecks = ['camera', 'network', 'api', 'storage'];
     return Wrap(
       spacing: 8,
       runSpacing: 6,
@@ -770,10 +625,10 @@ class _WelcomeScreenState extends State<WelcomeScreen>
         final icon = _checkIcons[key] ?? Icons.check_circle_outline;
         final label = _checkLabels[key] ?? key;
 
-        final Color dotColor =
-            ok ? const Color(0xFF00E676) : Colors.redAccent;
-        final Color textColor =
-            _isBoxA ? Colors.white70 : const Color(0xFF0039C8).withOpacity(0.85);
+        final Color dotColor = ok ? const Color(0xFF00E676) : Colors.redAccent;
+        final Color textColor = _isBoxA
+            ? Colors.white70
+            : const Color(0xFF0039C8).withOpacity(0.85);
 
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -850,9 +705,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             .withOpacity(0.04),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: ok
-              ? Colors.transparent
-              : statusColor.withOpacity(0.3),
+          color: ok ? Colors.transparent : statusColor.withOpacity(0.3),
           width: 1,
         ),
       ),
@@ -880,6 +733,194 @@ class _WelcomeScreenState extends State<WelcomeScreen>
           ),
         ],
       ),
+    );
+  }
+}
+
+class _GuestNameDialog extends StatefulWidget {
+  const _GuestNameDialog();
+
+  @override
+  State<_GuestNameDialog> createState() => _GuestNameDialogState();
+}
+
+class _GuestNameDialogState extends State<_GuestNameDialog> {
+  final nameController = TextEditingController();
+  bool showKeyboard = true;
+
+  void _editName(String key) {
+    final value = nameController.value;
+    final selection = value.selection;
+    var start = selection.isValid ? selection.start : value.text.length;
+    final end = selection.isValid ? selection.end : start;
+    if (key.isEmpty && start == end && start > 0) {
+      start -= value.text.substring(0, start).characters.last.length;
+    }
+    final text = value.text.replaceRange(start, end, key);
+    if (text.characters.length > 15) return;
+    nameController.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: start + key.length));
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      backgroundColor: const Color(0xFF141724),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: Color(0xFF282F48), width: 1.5),
+      ),
+      titlePadding: const EdgeInsets.fromLTRB(28, 28, 28, 10),
+      contentPadding: const EdgeInsets.fromLTRB(28, 10, 28, 20),
+      actionsPadding: const EdgeInsets.fromLTRB(28, 10, 28, 28),
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppConfig.primaryColor.withOpacity(0.2),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.person_rounded,
+                color: AppConfig.primaryColor, size: 28),
+          ),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Text(
+              "Masukkan Nama Tamu",
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+          width: 740,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "Nama memudahkan Anda mencari & mengklaim file foto jika kedaluwarsa.",
+                style: TextStyle(
+                  color: Colors.white.withOpacity(0.65),
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 18),
+              TextField(
+                controller: nameController,
+                autofocus: true,
+                keyboardType: TextInputType.none,
+                onTap: () => setState(() => showKeyboard = true),
+                onSubmitted: (_) => Navigator.pop(context, nameController.text),
+                maxLength: 15,
+                textCapitalization: TextCapitalization.words,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: const Color(0xFF0C0E17),
+                  hintText: "Contoh: Budi, Sarah",
+                  hintStyle: TextStyle(color: Colors.white.withOpacity(0.3)),
+                  counterStyle: TextStyle(color: Colors.white.withOpacity(0.4)),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: const BorderSide(color: Color(0xFF282F48)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide:
+                        BorderSide(color: AppConfig.primaryColor, width: 2),
+                  ),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                ),
+              ),
+              if (showKeyboard)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(
+                      width: 740,
+                      child: CustomKeyboard(
+                        onKeyTap: _editName,
+                        onBackspace: () => _editName(''),
+                        onClear: nameController.clear,
+                        onClose: () => setState(() => showKeyboard = false),
+                        onSubmit: () =>
+                            Navigator.pop(context, nameController.text),
+                      )),
+                ),
+            ],
+          )),
+      actions: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: Colors.white.withOpacity(0.25)),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: () {
+                  Navigator.pop(context, 'GUEST');
+                },
+                child: const Text(
+                  "LEWATI (GUEST)",
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppConfig.primaryColor,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  elevation: 6,
+                ),
+                onPressed: () {
+                  final name = nameController.text.trim();
+                  Navigator.pop(context, name);
+                },
+                child: const Text(
+                  "LANJUTKAN",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

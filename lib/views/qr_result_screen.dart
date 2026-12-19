@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -6,19 +5,13 @@ import 'package:photobox_pro/config/app_config.dart';
 import 'welcome_screen.dart';
 
 class QRResultScreen extends StatefulWidget {
-  final String sessionId;
   final String downloadUrl;
   final String? qrCodeDataUrl;
-  final String? collageUrl;
-  final int printCopies;
 
   const QRResultScreen({
     Key? key,
-    required this.sessionId,
     required this.downloadUrl,
     this.qrCodeDataUrl,
-    this.collageUrl,
-    required this.printCopies,
   }) : super(key: key);
 
   @override
@@ -26,16 +19,12 @@ class QRResultScreen extends StatefulWidget {
 }
 
 class _QRResultScreenState extends State<QRResultScreen> {
-  static const int autoResetSeconds = 45;
-  int _secondsRemaining = autoResetSeconds;
-  Timer? _countdownTimer;
   Uint8List? _qrBytes;
 
   @override
   void initState() {
     super.initState();
     _decodeQrData();
-    _startCountdown();
   }
 
   void _decodeQrData() {
@@ -50,32 +39,12 @@ class _QRResultScreenState extends State<QRResultScreen> {
     }
   }
 
-  void _startCountdown() {
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_secondsRemaining <= 1) {
-        timer.cancel();
-        _returnToWelcome();
-      } else {
-        setState(() {
-          _secondsRemaining--;
-        });
-      }
-    });
-  }
-
   void _returnToWelcome() {
-    _countdownTimer?.cancel();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (context) => const WelcomeScreen()),
       (route) => false,
     );
-  }
-
-  @override
-  void dispose() {
-    _countdownTimer?.cancel();
-    super.dispose();
   }
 
   @override
@@ -93,41 +62,10 @@ class _QRResultScreenState extends State<QRResultScreen> {
               _buildHeader(primaryColor),
               const SizedBox(height: 24),
 
-              // Main Content: 2 Columns on Landscape / Tablet, or Flexible Column
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isLandscape = constraints.maxWidth > 700;
-                    if (isLandscape) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          // Sisi Kiri: Preview Foto & Status Cetak
-                          Expanded(
-                            flex: 5,
-                            child: _buildPhotoPreviewSection(primaryColor),
-                          ),
-                          const SizedBox(width: 32),
-                          // Sisi Kanan: QR Code portal foto event
-                          Expanded(
-                            flex: 5,
-                            child: _buildQrSection(primaryColor),
-                          ),
-                        ],
-                      );
-                    } else {
-                      return SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            _buildQrSection(primaryColor),
-                            const SizedBox(height: 24),
-                            _buildPhotoPreviewSection(primaryColor),
-                          ],
-                        ),
-                      );
-                    }
-                  },
-                ),
+                child: Center(
+                    child: SingleChildScrollView(
+                        child: _buildQrSection(primaryColor))),
               ),
 
               const SizedBox(height: 16),
@@ -171,82 +109,6 @@ class _QRResultScreenState extends State<QRResultScreen> {
           textAlign: TextAlign.center,
         ),
       ],
-    );
-  }
-
-  Widget _buildPhotoPreviewSection(Color primary) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF141724),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFF23273A)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Preview Frame Image
-          if (widget.collageUrl != null)
-            Flexible(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Image.network(
-                  widget.collageUrl!,
-                  fit: BoxFit.contain,
-                  loadingBuilder: (context, child, progress) {
-                    if (progress == null) return child;
-                    return const Center(
-                      child: CircularProgressIndicator(strokeWidth: 3),
-                    );
-                  },
-                  errorBuilder: (_, __, ___) => Container(
-                    height: 220,
-                    color: Colors.black26,
-                    child: const Center(
-                      child: Icon(Icons.photo_rounded,
-                          size: 64, color: Colors.white24),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          else
-            const SizedBox(
-              height: 200,
-              child: Center(
-                child: Icon(Icons.photo_camera_rounded,
-                    size: 64, color: Colors.white24),
-              ),
-            ),
-          const SizedBox(height: 16),
-          // Print Status Badge
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF10B981).withOpacity(0.15),
-              borderRadius: BorderRadius.circular(14),
-              border:
-                  Border.all(color: const Color(0xFF10B981).withOpacity(0.3)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.print_rounded,
-                    color: Color(0xFF10B981), size: 22),
-                const SizedBox(width: 8),
-                Text(
-                  "Mencetak ${widget.printCopies} Lembar ke Printer",
-                  style: const TextStyle(
-                    color: Color(0xFF10B981),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -348,45 +210,26 @@ class _QRResultScreenState extends State<QRResultScreen> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFF23273A)),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.timer_outlined, color: Colors.white70, size: 24),
-              const SizedBox(width: 8),
-              Text(
-                "Kembali otomatis dalam $_secondsRemaining detik",
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: primary,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              elevation: 8,
-            ),
-            onPressed: _returnToWelcome,
-            icon: const Icon(Icons.check_circle_outline_rounded, size: 22),
-            label: const Text(
-              "SELESAI (TAMU BERIKUTNYA)",
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 15,
-                letterSpacing: 0.5,
-              ),
-            ),
+          elevation: 8,
+        ),
+        onPressed: _returnToWelcome,
+        icon: const Icon(Icons.check_circle_outline_rounded, size: 22),
+        label: const Text(
+          "SELESAI (TAMU BERIKUTNYA)",
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            fontSize: 15,
+            letterSpacing: 0.5,
           ),
-        ],
+        ),
       ),
     );
   }

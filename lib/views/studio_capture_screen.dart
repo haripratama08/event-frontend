@@ -24,8 +24,7 @@ class StudioCaptureScreen extends StatelessWidget {
 
   final GlobalKey _previewKey = GlobalKey();
 
-  Future<void> _processFinalImage(
-      BuildContext context, CaptureViewModel vm) async {
+  void _processFinalImage(BuildContext context, CaptureViewModel vm) {
     vm.stopSession();
     showDialog(
       context: context,
@@ -52,22 +51,27 @@ class StudioCaptureScreen extends StatelessWidget {
       ),
     );
 
-    await Future.delayed(const Duration(milliseconds: 300));
-
     final socket = context.read<SocketService>();
 
+    socket.once('session-error', (data) {
+      socket.off('session-results-ready');
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('QR gagal disiapkan. Silakan coba lagi.')),
+      );
+    });
     socket.once('session-results-ready', (data) {
+      socket.off('session-error');
+      if (!context.mounted) return;
       final payload =
           data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
       Navigator.of(context, rootNavigator: true).pop(); // Tutup loading dialog
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (context) => QRResultScreen(
-            sessionId: payload['sessionId']?.toString() ?? 'EVT_SESSION',
             downloadUrl: payload['downloadUrl']?.toString() ?? '',
             qrCodeDataUrl: payload['qrCodeDataUrl']?.toString(),
-            collageUrl: payload['collageUrl']?.toString(),
-            printCopies: vm.printCopies,
           ),
         ),
       );
@@ -79,7 +83,6 @@ class StudioCaptureScreen extends StatelessWidget {
       'userWA': userWA,
       'userEmail': userEmail,
       'photos': vm.capturedPhotos,
-      'printCopies': vm.printCopies,
       'frameName': frameConfig['name'],
       'generateGif': true,
     });
@@ -126,7 +129,7 @@ class StudioCaptureScreen extends StatelessWidget {
                   _buildGlassPill(
                     icon: Icons.flag_rounded,
                     text: isAllCaptured
-                        ? "Langkah 4/4: Cetak"
+                        ? "Langkah 4/4: Hasil"
                         : "Langkah 3/4: Pose",
                     color: AppConfig.primaryColor,
                   ),
@@ -138,7 +141,7 @@ class StudioCaptureScreen extends StatelessWidget {
                     color: AppConfig.primaryColor,
                   ),
                   const Spacer(),
-                  _buildSessionTimer(vm),
+                  if (!vm.isFinalizing) _buildSessionTimer(vm),
                 ],
               ),
               actions: [
@@ -157,7 +160,6 @@ class StudioCaptureScreen extends StatelessWidget {
                             builder: (context) => const SettingsScreen())),
                   ),
                 ),
-
               ],
             ),
             body: Stack(
@@ -165,7 +167,7 @@ class StudioCaptureScreen extends StatelessWidget {
                 // LAYER 1: LIVE VIEW KAMERA
                 Positioned.fill(
                   child: isAllCaptured
-                      ? _buildPrintOptionsPanel(context, vm)
+                      ? const SizedBox.shrink()
                       : RepaintBoundary(
                           child: ValueListenableBuilder(
                             valueListenable: vm.liveView,
@@ -215,7 +217,8 @@ class StudioCaptureScreen extends StatelessWidget {
                 ),
 
                 // LAYER 3: PREVIEW FOTO YANG BARU DIAMBIL
-                if (vm.tempPreviewPhoto != null) _buildPreviewOverlay(vm),
+                if (vm.tempPreviewPhoto != null)
+                  _buildPreviewOverlay(context, vm),
 
                 // LAYER 4: TOMBOL SHUTTER KAMERA
                 if (!vm.isCapturing &&
@@ -260,7 +263,7 @@ class StudioCaptureScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      if (!vm.isFinalizing && !isAllCaptured)
+                      if (!vm.isSessionExpired)
                         Container(
                           decoration: BoxDecoration(
                             boxShadow: [
@@ -282,8 +285,10 @@ class StudioCaptureScreen extends StatelessWidget {
                             onPressed: vm.capturedPhotos.isNotEmpty
                                 ? () => _processFinalImage(context, vm)
                                 : null,
-                            child: const Text(
-                              "SELESAI LEBIH AWAL",
+                            child: Text(
+                              vm.isFinalizing
+                                  ? "TAMPILKAN QR"
+                                  : "SELESAI LEBIH AWAL",
                               style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 16,
@@ -370,9 +375,8 @@ class StudioCaptureScreen extends StatelessWidget {
         valueListenable: vm.sessionDurationNotifier,
         builder: (context, duration, _) {
           final color = _sessionTimerColor(duration);
-          final progress =
-              (duration / CaptureViewModel.totalSessionDuration)
-                  .clamp(0.0, 1.0);
+          final progress = (duration / CaptureViewModel.totalSessionDuration)
+              .clamp(0.0, 1.0);
 
           return Container(
             width: 230,
@@ -440,8 +444,7 @@ class StudioCaptureScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
               decoration: BoxDecoration(
                 color: Colors.black.withOpacity(0.62),
                 borderRadius: BorderRadius.circular(30),
@@ -730,8 +733,10 @@ class StudioCaptureScreen extends StatelessWidget {
                   if (index >= vm.capturedPhotos.length)
                     return const SizedBox.shrink();
                   final slot = slots[index] as Map<String, dynamic>;
-                  final slotWidth = constraints.maxWidth * (slot['w'] as double);
-                  final slotHeight = constraints.maxHeight * (slot['h'] as double);
+                  final slotWidth =
+                      constraints.maxWidth * (slot['w'] as double);
+                  final slotHeight =
+                      constraints.maxHeight * (slot['h'] as double);
                   return Positioned(
                     top: constraints.maxHeight * (slot['t'] as double),
                     left: constraints.maxWidth * (slot['l'] as double),
@@ -813,7 +818,8 @@ class StudioCaptureScreen extends StatelessWidget {
                                       onTap: () => vm.removePhoto(index),
                                       child: Container(
                                         decoration: BoxDecoration(
-                                          color: Colors.redAccent.withOpacity(0.9),
+                                          color:
+                                              Colors.redAccent.withOpacity(0.9),
                                           shape: BoxShape.circle,
                                         ),
                                         padding: const EdgeInsets.all(6),
@@ -846,7 +852,7 @@ class StudioCaptureScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildPreviewOverlay(CaptureViewModel vm) {
+  Widget _buildPreviewOverlay(BuildContext context, CaptureViewModel vm) {
     return Positioned.fill(
       child: Container(
         color: Colors.black.withOpacity(0.5), // Latar belakang meredup sedikit
@@ -959,12 +965,17 @@ class StudioCaptureScreen extends StatelessWidget {
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16)),
                           elevation: 10,
-                          shadowColor:
-                              AppConfig.primaryColor.withOpacity(0.55),
+                          shadowColor: AppConfig.primaryColor.withOpacity(0.55),
                         ),
                         icon: const Icon(Icons.check_circle_outline,
                             color: Colors.white, size: 24),
-                        onPressed: vm.acceptPhoto,
+                        onPressed: () {
+                          vm.acceptPhoto();
+                          if (vm.capturedPhotos.length ==
+                              frameConfig['slot_count']) {
+                            _processFinalImage(context, vm);
+                          }
+                        },
                         label: const Text(
                           "SIMPAN & LANJUT",
                           style: TextStyle(
@@ -981,206 +992,6 @@ class StudioCaptureScreen extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPrintOptionsPanel(BuildContext context, CaptureViewModel vm) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(
-          colors: [Color(0xFF1E1E1E), Color(0xFF0F0F0F)],
-          center: Alignment.center,
-          radius: 1.5,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.only(
-            right: 360.0), // Mencegah tumpang tindih dengan pratinjau kolase
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                  color: Colors.green.withOpacity(0.1), shape: BoxShape.circle),
-              child: const Icon(Icons.check_circle_rounded,
-                  color: Colors.greenAccent, size: 90),
-            ),
-            const SizedBox(height: 25),
-            const Text("Sesi Foto Selesai!",
-                style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 40,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.2)),
-            const SizedBox(height: 10),
-            Text("Pilih jumlah cetak fisik yang diinginkan.",
-                style: TextStyle(
-                    color: Colors.white.withOpacity(0.6), fontSize: 20)),
-            const SizedBox(height: 50),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Decrement Button (-)
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(50),
-                    onTap: vm.printCopies > 1
-                        ? () => vm.setPrintCopies(vm.printCopies - 1)
-                        : null,
-                    child: Container(
-                      width: 65,
-                      height: 65,
-                      margin: const EdgeInsets.only(right: 12),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: vm.printCopies > 1
-                            ? const Color(0xFF1A1A1A)
-                            : const Color(0xFF121212),
-                        border: Border.all(
-                          color: vm.printCopies > 1
-                              ? Colors.white30
-                              : Colors.white10,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Icon(
-                        Icons.remove_rounded,
-                        color: vm.printCopies > 1 ? Colors.white : Colors.white24,
-                        size: 32,
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Quick Presets: 1, 2, 3, 4, 5, 6
-                ...[1, 2, 3, 4, 5, 6].map((n) {
-                  bool isSelected = vm.printCopies == n;
-                  return GestureDetector(
-                    onTap: () => vm.setPrintCopies(n),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      margin: const EdgeInsets.symmetric(horizontal: 8),
-                      width: 85,
-                      height: 85,
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? AppConfig.primaryColor
-                            : const Color(0xFF1A1A1A),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                            color: isSelected
-                                ? Colors.white
-                                : Colors.white.withOpacity(0.1),
-                            width: isSelected ? 3 : 1.5),
-                        boxShadow: isSelected
-                            ? [
-                                BoxShadow(
-                                    color:
-                                        AppConfig.primaryColor.withOpacity(0.55),
-                                    blurRadius: 20,
-                                    offset: const Offset(0, 8))
-                              ]
-                            : [],
-                      ),
-                      child: Center(
-                        child: Text("$n",
-                            style: TextStyle(
-                                fontSize: 32,
-                                color: isSelected ? Colors.white : Colors.white54,
-                                fontWeight: FontWeight.bold)),
-                      ),
-                    ),
-                  );
-                }).toList(),
-
-                // Increment Button (+)
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(50),
-                    onTap: vm.printCopies < 10
-                        ? () => vm.setPrintCopies(vm.printCopies + 1)
-                        : null,
-                    child: Container(
-                      width: 65,
-                      height: 65,
-                      margin: const EdgeInsets.only(left: 12),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: vm.printCopies < 10
-                            ? const Color(0xFF1A1A1A)
-                            : const Color(0xFF121212),
-                        border: Border.all(
-                          color: vm.printCopies < 10
-                              ? Colors.white30
-                              : Colors.white10,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Icon(
-                        Icons.add_rounded,
-                        color: vm.printCopies < 10 ? Colors.white : Colors.white24,
-                        size: 32,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (vm.printCopies > 6) ...[
-              const SizedBox(height: 16),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppConfig.primaryColor.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(20),
-                  border:
-                      Border.all(color: AppConfig.primaryColor, width: 1.5),
-                ),
-                child: Text(
-                  "Jumlah Cetak: ${vm.printCopies} Lembar",
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 60),
-            Container(
-              decoration: BoxDecoration(boxShadow: [
-                BoxShadow(
-                    color: Colors.green.withOpacity(0.3),
-                    blurRadius: 20,
-                    offset: const Offset(0, 10))
-              ]),
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green.shade600,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 50, vertical: 25),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20)),
-                  elevation: 0,
-                ),
-                onPressed: () => _processFinalImage(context, vm),
-                icon: const Icon(Icons.print_rounded,
-                    color: Colors.white, size: 30),
-                label: Text("CETAK SEKARANG (${vm.printCopies} Lbr)",
-                    style: const TextStyle(
-                        fontSize: 22,
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.2)),
-              ),
-            )
-          ],
         ),
       ),
     );

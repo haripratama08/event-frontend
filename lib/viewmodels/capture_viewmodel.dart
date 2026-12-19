@@ -47,7 +47,6 @@ class CaptureViewModel extends ChangeNotifier {
   String? tempPreviewPhoto;
   bool isFinalizing = false;
   bool isSessionExpired = false;
-  int printCopies = 1;
   bool isMirror = false;
 
   // =========================================================================
@@ -112,15 +111,11 @@ class CaptureViewModel extends ChangeNotifier {
     isCapturing = false;
     isSessionExpired = true;
     _socketService.emit('stop-liveview');
-    // Jangan membuang foto yang sudah berhasil diambil hanya karena waktu
-    // habis. Backend akan membaca foto mentah pada folder sesi lalu mencetak
-    // kolase dengan frame yang sedang dipilih.
     _socketService.emit('session-expired', {
       'userName': userName,
       'userWA': userWA,
       'userEmail': userEmail,
       'frameName': frameConfig['name'],
-      'printCopies': printCopies,
     });
     notifyListeners(); // Full rebuild needed to show expired overlay
   }
@@ -225,11 +220,6 @@ class CaptureViewModel extends ChangeNotifier {
     final temp = capturedPhotos[oldIndex];
     capturedPhotos[oldIndex] = capturedPhotos[newIndex];
     capturedPhotos[newIndex] = temp;
-    notifyListeners();
-  }
-
-  void setPrintCopies(int copies) {
-    printCopies = copies;
     notifyListeners();
   }
 
