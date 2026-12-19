@@ -20,6 +20,44 @@ void main() {
     expect(behavior.dragDevices, contains(PointerDeviceKind.mouse));
   });
 
+  testWidgets('startup recovers from a late API, timeout and camera delay',
+      (tester) async {
+    dotenv.testLoad(fileInput: 'BOX_ID=box-a');
+    final socket = _CaptureSocket()..connected = false;
+    await tester.binding.setSurfaceSize(const Size(1366, 768));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(Provider<SocketService>.value(
+      value: socket,
+      child: const MaterialApp(home: WelcomeScreen()),
+    ));
+    expect(find.textContaining('Menunggu API'), findsOneWidget);
+    expect(socket.sent, isEmpty);
+    socket.connected = true;
+    socket.handlers['connect']!(null);
+    final old = socket.sent['preflight-check']['requestId'];
+    await tester.pump(const Duration(seconds: 8));
+    expect(find.text('PERIKSA ULANG'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    final respond = socket.handlers['preflight-result']!;
+    respond({'ok': true, 'requestId': old});
+    await tester.pump();
+    expect(find.text('MEMERIKSA SISTEM...'), findsOneWidget);
+    respond({
+      'ok': false,
+      'checks': {
+        'camera': {'ok': false, 'detail': 'Kamera belum siap'}
+      }
+    });
+    await tester.pump();
+    expect(find.text('Kamera belum siap'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    respond({'ok': true});
+    await tester.pump();
+    expect(find.text('SENTUH UNTUK MULAI'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    expect(socket.handlers, isEmpty);
+  });
+
   testWidgets('guest can enter and correct a name on the touchscreen',
       (tester) async {
     dotenv.testLoad(fileInput: 'BOX_ID=box-event');
@@ -98,16 +136,10 @@ void main() {
   });
 }
 
-class _ReadySocket extends SocketService {
-  dynamic Function(dynamic)? onReady;
-
-  @override
-  void once(String event, dynamic Function(dynamic) handler) =>
-      onReady = handler;
-
+class _ReadySocket extends _CaptureSocket {
   @override
   void emit(String event, [dynamic data]) {
-    if (event == 'preflight-check') onReady?.call({'ok': true});
+    if (event == 'preflight-check') handlers['preflight-result']!({'ok': true});
   }
 }
 
@@ -122,7 +154,7 @@ class _CaptureSocket extends SocketService {
   final handlers = <String, dynamic Function(dynamic)>{};
 
   @override
-  bool get connected => true;
+  bool connected = true;
   @override
   void on(String event, dynamic Function(dynamic) handler) =>
       handlers[event] = handler;

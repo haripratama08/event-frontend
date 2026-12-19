@@ -36,7 +36,10 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     'network': Icons.qr_code_2_rounded,
   };
 
+  late final SocketService _socket;
   Timer? _preflightTimeout;
+  Timer? _retry;
+  int _requestId = 0;
   Map<String, dynamic> _checks = {};
   bool _checking = true;
   bool _ready = false;
@@ -60,60 +63,84 @@ class _WelcomeScreenState extends State<WelcomeScreen>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
-    WidgetsBinding.instance.addPostFrameCallback((_) => _runPreflight());
+    _socket = context.read<SocketService>();
+    _socket.on('connect', _runPreflight);
+    _socket.on('disconnect', _onDisconnect);
+    _socket.on('preflight-result', _onResult);
+    _runPreflight();
   }
 
-  void _runPreflight() {
+  void _onDisconnect(dynamic _) {
+    _fail('Koneksi API terputus. Menunggu sambungan kembali.');
+  }
+
+  void _runPreflight([dynamic _]) {
     if (!mounted) return;
+    _retry?.cancel();
     _preflightTimeout?.cancel();
+    _requestId++;
+    if (!_socket.connected) {
+      _fail('Menunggu API di ' + AppConfig.socketBaseUrl);
+      return;
+    }
     setState(() {
       _checking = true;
       _ready = false;
+    });
+    _preflightTimeout = Timer(const Duration(seconds: 8), () {
+      _fail('API belum merespons. Periksa jendela Photobox Event API.');
+    });
+    _socket.emit('preflight-check', {'requestId': _requestId});
+  }
+
+  void _fail(String message) {
+    if (!mounted) return;
+    _preflightTimeout?.cancel();
+    _retry?.cancel();
+    setState(() {
+      _checking = false;
+      _ready = false;
+      _error = message;
+    });
+    _retry = Timer(const Duration(seconds: 5), _runPreflight);
+  }
+
+  void _onResult(dynamic data) {
+    if (!mounted || !_checking) return;
+    if (data is! Map || data['ok'] is! bool) {
+      _fail('Respons API tidak dapat dibaca.');
+      return;
+    }
+    if (data['requestId'] != null && data['requestId'] != _requestId) return;
+    _preflightTimeout?.cancel();
+    final checks = data['checks'];
+    _checks = {
+      if (checks is Map)
+        for (final key in _checkOrder)
+          if (checks[key] is Map) key: checks[key],
+    };
+    if (data['ok'] != true) {
+      final failures = _checks.entries
+          .where((entry) => entry.value['ok'] != true)
+          .map((entry) => entry.value['detail'] ?? _checkLabels[entry.key]);
+      _fail(failures.isEmpty ? 'Pemeriksaan API gagal.' : failures.join('\n'));
+      return;
+    }
+    setState(() {
+      _checking = false;
+      _ready = true;
       _error = null;
     });
-
-    final socket = context.read<SocketService>();
-    socket.once('preflight-result', (data) {
-      if (!mounted) return;
-      try {
-        final payload =
-            data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
-        final checks = payload['checks'] is Map
-            ? Map<String, dynamic>.from(payload['checks'] as Map)
-            : <String, dynamic>{};
-        final error = payload['error'];
-        _preflightTimeout?.cancel();
-        setState(() {
-          _checks = checks;
-          _checking = false;
-          _ready = payload['ok'] == true;
-          _error = error is String ? error : null;
-        });
-      } catch (_) {
-        _preflightTimeout?.cancel();
-        setState(() {
-          _checking = false;
-          _ready = false;
-          _error = 'Respons pemeriksaan sistem tidak dapat dibaca. Coba lagi.';
-        });
-      }
-    });
-
-    _preflightTimeout = Timer(const Duration(seconds: 8), () {
-      if (!mounted || !_checking) return;
-      setState(() {
-        _checking = false;
-        _ready = false;
-        _error = 'API tidak merespons pemeriksaan kesiapan.';
-      });
-    });
-    socket.emit('preflight-check');
   }
 
   @override
   void dispose() {
+    _socket.off('connect', _runPreflight);
+    _socket.off('disconnect', _onDisconnect);
+    _socket.off('preflight-result', _onResult);
     _pulseController.dispose();
     _preflightTimeout?.cancel();
+    _retry?.cancel();
     super.dispose();
   }
 
@@ -278,7 +305,8 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                   borderRadius: BorderRadius.circular(45),
                 ),
               ),
-              onPressed: _ready ? _startSession : null,
+              onPressed:
+                  _checking ? null : (_ready ? _startSession : _runPreflight),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -301,7 +329,9 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                     const SizedBox(width: 14),
                   ],
                   Text(
-                    _checking ? 'MEMERIKSA SISTEM...' : 'SENTUH UNTUK MULAI',
+                    _checking
+                        ? 'MEMERIKSA SISTEM...'
+                        : (_ready ? 'SENTUH UNTUK MULAI' : 'PERIKSA ULANG'),
                     style: TextStyle(
                       color: btnFg,
                       fontSize: 26,
@@ -407,7 +437,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                                 ? 'Memeriksa perangkat & layanan...'
                                 : (_ready
                                     ? 'Semua modul beroperasi normal'
-                                    : 'Periksa komponen berlabel merah/kuning'),
+                                    : 'Otomatis mencoba lagi dalam 5 detik'),
                             style: TextStyle(
                               color: subtitleColor,
                               fontSize: 11.5,
