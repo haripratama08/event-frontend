@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:photobox_pro/config/app_config.dart';
 import 'welcome_screen.dart';
 
@@ -6,12 +7,14 @@ class QRResultScreen extends StatelessWidget {
   final String downloadUrl;
   final String? qrCodeDataUrl;
   final bool localNetwork;
+  final String? collageUrl;
 
   const QRResultScreen({
     super.key,
     required this.downloadUrl,
     this.qrCodeDataUrl,
     this.localNetwork = false,
+    this.collageUrl,
   });
 
   Widget _buildCode() {
@@ -51,6 +54,34 @@ class QRResultScreen extends StatelessWidget {
                       'Hubungkan HP ke Wi-Fi yang sama dengan photobox.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.white70, fontSize: 18))),
+            if (collageUrl != null) ...[
+              const SizedBox(height: 18),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                      color: const Color(0xFF10B981).withOpacity(0.4)),
+                ),
+                child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.print_rounded, color: Color(0xFF10B981)),
+                  SizedBox(width: 8),
+                  Text('Foto digital siap diunduh',
+                      style: TextStyle(
+                          color: Color(0xFF10B981),
+                          fontWeight: FontWeight.bold)),
+                ]),
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: () => launchUrl(Uri.parse(collageUrl!),
+                    mode: LaunchMode.externalApplication),
+                icon: const Icon(Icons.download_rounded),
+                label: const Text('UNDUH FOTO'),
+              ),
+            ],
             const SizedBox(height: 26),
             Flexible(
                 child: ConstrainedBox(
