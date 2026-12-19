@@ -34,6 +34,7 @@ class StudioCaptureScreen extends StatelessWidget {
           downloadUrl: result['downloadUrl'],
           qrCodeDataUrl: result['qrCodeDataUrl'],
           localNetwork: result['localNetwork'] == true,
+          printToken: result['printToken']?.toString(),
           collageUrl: result['collageUrl']?.toString(),
         ),
       ),
