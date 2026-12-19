@@ -18,19 +18,11 @@ class WelcomeScreen extends StatefulWidget {
 
 class _WelcomeScreenState extends State<WelcomeScreen>
     with SingleTickerProviderStateMixin {
-  static const _checkOrder = [
-    'api',
-    'camera',
-    'camera_port',
-    'storage',
-    'frames',
-    'network'
-  ];
+  static const _checkOrder = ['api', 'camera', 'storage', 'frames', 'network'];
 
   static const _checkLabels = {
     'api': 'API / Port',
     'camera': 'Kamera Utama',
-    'camera_port': 'Port Kamera',
     'storage': 'Penyimpanan Foto',
     'frames': 'Folder Frame',
     'network': 'Koneksi QR',
@@ -39,7 +31,6 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   static const _checkIcons = {
     'api': Icons.dns_rounded,
     'camera': Icons.camera_alt_rounded,
-    'camera_port': Icons.settings_input_hdmi_rounded,
     'storage': Icons.folder_special_rounded,
     'frames': Icons.photo_library_rounded,
     'network': Icons.qr_code_2_rounded,
@@ -202,10 +193,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                         children: [
                           _buildStartButton(),
                           const SizedBox(height: 16),
-                          if (_ready && !_showDetails)
-                            _buildCompactStatusPill()
-                          else
-                            _buildPreflightPanel(),
+                          if (!_ready || _showDetails) _buildPreflightPanel(),
                         ],
                       ),
                     ),
@@ -213,7 +201,16 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                 ),
               ),
 
-              // 3. Discreet Floating AppCloseButton
+              if (_ready)
+                Positioned(
+                    top: 20,
+                    left: 20,
+                    child: IconButton.filledTonal(
+                      tooltip: 'Status perangkat',
+                      onPressed: () =>
+                          setState(() => _showDetails = !_showDetails),
+                      icon: const Icon(Icons.settings_outlined),
+                    )),
               Positioned(
                 top: 20,
                 right: 20,
@@ -317,103 +314,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             ),
           ),
         ),
-        if (_ready) ...[
-          const SizedBox(height: 12),
-          Text(
-            "Ketuk layar untuk memulai pengalaman photobox Anda",
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: _isBoxA
-                  ? const Color(0xFFFFE0B2)
-                  : Colors.white.withOpacity(0.9),
-              shadows: const [
-                Shadow(color: Colors.black54, blurRadius: 6),
-              ],
-            ),
-          ),
-        ],
       ],
-    );
-  }
-
-  Widget _buildCompactStatusPill() {
-    final Color pillBg =
-        _isBoxA ? const Color(0xDD300500) : const Color(0xDD002277);
-
-    final Color textColor = _isBoxA ? Colors.white : Colors.white;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: pillBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: const Color(0xFF00E676).withOpacity(0.4),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.35),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 9,
-            height: 9,
-            decoration: const BoxDecoration(
-              color: Color(0xFF00E676),
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(color: Color(0xFF00E676), blurRadius: 6),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            "Sistem Siap Digunakan",
-            style: TextStyle(
-              color: textColor,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(width: 10),
-          InkWell(
-            onTap: () => setState(() => _showDetails = true),
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.info_outline_rounded,
-                      color: Colors.white70, size: 14),
-                  SizedBox(width: 4),
-                  Text(
-                    "Status",
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -812,7 +713,7 @@ class _GuestNameDialogState extends State<_GuestNameDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                "Nama memudahkan Anda mencari & mengklaim file foto jika kedaluwarsa.",
+                "Nama akan muncul di halaman unduhan. Anda juga bisa melewati langkah ini.",
                 style: TextStyle(
                   color: Colors.white.withOpacity(0.65),
                   fontSize: 14,
@@ -858,6 +759,7 @@ class _GuestNameDialogState extends State<_GuestNameDialog> {
                   child: SizedBox(
                       width: 740,
                       child: CustomKeyboard(
+                        guestName: true,
                         onKeyTap: _editName,
                         onBackspace: () => _editName(''),
                         onClear: nameController.clear,

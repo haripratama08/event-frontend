@@ -1,6 +1,8 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
+import 'package:photobox_pro/viewmodels/capture_viewmodel.dart';
+import 'package:photobox_pro/services/storage_services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:photobox_pro/services/socket_services.dart';
 import 'package:photobox_pro/views/welcome_screen.dart';
@@ -32,6 +34,8 @@ void main() {
     await tester.tap(find.text('SENTUH UNTUK MULAI'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('.com'), findsNothing);
+    expect(find.text('@'), findsNothing);
     for (final key in ['A', 'N', 'I']) {
       await tester.tap(find.text(key));
       await tester.pump();
@@ -41,6 +45,46 @@ void main() {
     await tester.tap(find.byIcon(Icons.backspace_rounded));
     await tester.pump();
     expect(field.controller!.text, 'AN');
+  });
+
+  testWidgets('capture and QR retries keep the session and ignore late replies',
+      (tester) async {
+    dotenv.testLoad(fileInput: 'BOX_ID=box-event');
+    final socket = _CaptureSocket();
+    final vm = CaptureViewModel(socket, _Settings());
+    await vm.initSession({'name': 'frame', 'slot_count': 1}, 'ANI', '', '');
+    final key = socket.sent['start-new-session']['key'];
+    vm.startCaptureSequence();
+    await tester.pump(const Duration(seconds: 5));
+    socket.handlers['photo-error']!({'requestId': 1});
+    expect(vm.isCapturing, isFalse);
+    expect(vm.error, isNotNull);
+    vm.startCaptureSequence();
+    await tester.pump(const Duration(seconds: 35));
+    expect(vm.isCapturing, isFalse);
+    vm.startCaptureSequence();
+    await tester.pump(const Duration(seconds: 5));
+    expect(socket.sent['take-photo']['key'], key);
+    socket.handlers['photo-ready']!(
+        {'requestId': 3, 'url': 'https://example.test/photos/ANI/IMG.jpg'});
+    vm.acceptPhoto();
+    final pending = vm.prepareResult();
+    await tester.pump(const Duration(seconds: 46));
+    expect(await pending, isNull);
+    expect(vm.preparing, isFalse);
+    socket.handlers['connect']!(null);
+    expect(socket.sent['start-new-session']['key'], key);
+    final retry = vm.prepareResult();
+    socket.handlers['session-error']!({'requestId': 4});
+    socket.handlers['session-results-ready']!({
+      'requestId': 5,
+      'ok': true,
+      'downloadUrl': 'https://example.test/d/ANI',
+      'qrCodeDataUrl': 'data:image/png;base64,AA=='
+    });
+    expect((await retry)?['ok'], isTrue);
+    vm.dispose();
+    expect(socket.handlers, isEmpty);
   });
 
   testWidgets('QR result waits for the next guest button', (tester) async {
@@ -65,4 +109,26 @@ class _ReadySocket extends SocketService {
   void emit(String event, [dynamic data]) {
     if (event == 'preflight-check') onReady?.call({'ok': true});
   }
+}
+
+class _Settings extends StorageService {
+  @override
+  Future<Map<String, dynamic>> loadSettings() async =>
+      {'setting_mirror': false};
+}
+
+class _CaptureSocket extends SocketService {
+  final sent = <String, dynamic>{};
+  final handlers = <String, dynamic Function(dynamic)>{};
+
+  @override
+  bool get connected => true;
+  @override
+  void on(String event, dynamic Function(dynamic) handler) =>
+      handlers[event] = handler;
+  @override
+  void off(String event, [dynamic Function(dynamic)? handler]) =>
+      handlers.remove(event);
+  @override
+  void emit(String event, [dynamic data]) => sent[event] = data;
 }

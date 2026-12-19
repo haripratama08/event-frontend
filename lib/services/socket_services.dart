@@ -5,6 +5,8 @@ class SocketService {
   late IO.Socket _socket;
   IO.Socket get socket => _socket;
 
+  bool get connected => _socket.connected;
+
   void initSocket() {
     _socket = IO.io(AppConfig.socketBaseUrl, <String, dynamic>{
       'transports': ['websocket'],
@@ -18,5 +20,6 @@ class SocketService {
       _socket.on(event, handler);
   void once(String event, dynamic Function(dynamic) handler) =>
       _socket.once(event, handler);
-  void off(String event) => _socket.off(event);
+  void off(String event, [dynamic Function(dynamic)? handler]) =>
+      _socket.off(event, handler);
 }

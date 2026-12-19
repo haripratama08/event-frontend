@@ -87,12 +87,16 @@ class _FrameSelectionScreenState extends State<FrameSelectionScreen> {
                     color: Colors.black.withOpacity(0.4),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.arrow_back_rounded,
-                      color: Colors.white),
+                  child:
+                      const Icon(Icons.arrow_back_rounded, color: Colors.white),
                 ),
                 onPressed: () => Navigator.pop(context),
               ),
-              title: _buildStepIndicator(primary),
+              title: const Text('Pilih frame',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold)),
               centerTitle: true,
             ),
             body: Container(
@@ -106,33 +110,6 @@ class _FrameSelectionScreenState extends State<FrameSelectionScreen> {
               child: SafeArea(
                 child: Column(
                   children: [
-                    // Header Title
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
-                      child: Column(
-                        children: [
-                          const Text(
-                            "Pilih Desain Frame",
-                            style: TextStyle(
-                              fontSize: 34,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white,
-                              letterSpacing: 1.1,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            "Ketuk desain favoritmu, lalu tekan tombol Mulai Sesi di bawah.",
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: Colors.white.withOpacity(0.65),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
                     // Frames Carousel Area
                     Expanded(
                       child: _buildContent(context, vm, primary),
@@ -147,46 +124,6 @@ class _FrameSelectionScreenState extends State<FrameSelectionScreen> {
             ),
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildStepIndicator(Color primary) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.45),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.12)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: primary,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Text(
-              "Langkah 2/4",
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          const Text(
-            "Pilih Frame",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -221,10 +158,12 @@ class _FrameSelectionScreenState extends State<FrameSelectionScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(vm.error!, textAlign: TextAlign.center,
+            Text(vm.error!,
+                textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white70, fontSize: 18)),
             const SizedBox(height: 20),
-            ElevatedButton(onPressed: vm.fetchFrames, child: const Text('Coba lagi')),
+            ElevatedButton(
+                onPressed: vm.fetchFrames, child: const Text('Coba lagi')),
           ],
         ),
       );
@@ -282,7 +221,8 @@ class _FrameSelectionScreenState extends State<FrameSelectionScreen> {
             itemBuilder: (context, index) {
               final frame = vm.frames[index];
               final isSelected = index == _selectedIndex;
-              return _buildFrameCard(context, frame, index, isSelected, primary);
+              return _buildFrameCard(
+                  context, frame, index, isSelected, primary);
             },
           ),
         ),
@@ -549,7 +489,7 @@ class _FrameSelectionScreenState extends State<FrameSelectionScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  "Sesi ini terdiri dari $slotCount kali jepretan foto.",
+                  "$slotCount foto dalam satu frame",
                   style: TextStyle(
                     color: Colors.white.withOpacity(0.65),
                     fontSize: 14,

@@ -24,68 +24,20 @@ class StudioCaptureScreen extends StatelessWidget {
 
   final GlobalKey _previewKey = GlobalKey();
 
-  void _processFinalImage(BuildContext context, CaptureViewModel vm) {
-    vm.stopSession();
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        content: Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(
-                  color: AppConfig.primaryColor, strokeWidth: 4),
-              const SizedBox(height: 30),
-              Text(
-                "Memproses Foto & Menyiapkan QR...",
-                style: TextStyle(
-                    color: Colors.white.withOpacity(0.9), fontSize: 18),
-              ),
-            ],
-          ),
+  Future<void> _processFinalImage(
+      BuildContext context, CaptureViewModel vm) async {
+    final result = await vm.prepareResult();
+    if (!context.mounted || result == null) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => QRResultScreen(
+          downloadUrl: result['downloadUrl'],
+          qrCodeDataUrl: result['qrCodeDataUrl'],
+          localNetwork: result['localNetwork'] == true,
         ),
       ),
+      (_) => false,
     );
-
-    final socket = context.read<SocketService>();
-
-    socket.once('session-error', (data) {
-      socket.off('session-results-ready');
-      if (!context.mounted) return;
-      Navigator.of(context, rootNavigator: true).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('QR gagal disiapkan. Silakan coba lagi.')),
-      );
-    });
-    socket.once('session-results-ready', (data) {
-      socket.off('session-error');
-      if (!context.mounted) return;
-      final payload =
-          data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
-      Navigator.of(context, rootNavigator: true).pop(); // Tutup loading dialog
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (context) => QRResultScreen(
-            downloadUrl: payload['downloadUrl']?.toString() ?? '',
-            qrCodeDataUrl: payload['qrCodeDataUrl']?.toString(),
-          ),
-        ),
-      );
-    });
-
-    // Kirim data ke Node.js
-    socket.emit('send-results', {
-      'userName': userName,
-      'userWA': userWA,
-      'userEmail': userEmail,
-      'photos': vm.capturedPhotos,
-      'frameName': frameConfig['name'],
-      'generateGif': true,
-    });
   }
 
   @override
@@ -127,14 +79,6 @@ class StudioCaptureScreen extends StatelessWidget {
                   _buildCameraStatus(vm),
                   const SizedBox(width: 10),
                   _buildGlassPill(
-                    icon: Icons.flag_rounded,
-                    text: isAllCaptured
-                        ? "Langkah 4/4: Hasil"
-                        : "Langkah 3/4: Pose",
-                    color: AppConfig.primaryColor,
-                  ),
-                  const SizedBox(width: 10),
-                  _buildGlassPill(
                     icon: Icons.photo_library_rounded,
                     text:
                         "${vm.capturedPhotos.length}/${frameConfig['slot_count']} Foto",
@@ -154,10 +98,12 @@ class StudioCaptureScreen extends StatelessWidget {
                   child: IconButton(
                     icon: const Icon(Icons.settings_outlined,
                         color: Colors.white, size: 28),
-                    onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (context) => const SettingsScreen())),
+                    onPressed: vm.preparing
+                        ? null
+                        : () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (context) => const SettingsScreen())),
                   ),
                 ),
               ],
@@ -221,7 +167,8 @@ class StudioCaptureScreen extends StatelessWidget {
                   _buildPreviewOverlay(context, vm),
 
                 // LAYER 4: TOMBOL SHUTTER KAMERA
-                if (!vm.isCapturing &&
+                if (!vm.isFinalizing &&
+                    !vm.isCapturing &&
                     vm.tempPreviewPhoto == null &&
                     !isAllCaptured &&
                     !vm.isSessionExpired)
@@ -263,7 +210,9 @@ class StudioCaptureScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      if (!vm.isSessionExpired)
+                      if (!vm.isSessionExpired &&
+                          !vm.isCapturing &&
+                          !vm.preparing)
                         Container(
                           decoration: BoxDecoration(
                             boxShadow: [
@@ -287,7 +236,7 @@ class StudioCaptureScreen extends StatelessWidget {
                                 : null,
                             child: Text(
                               vm.isFinalizing
-                                  ? "TAMPILKAN QR"
+                                  ? "COBA LAGI"
                                   : "SELESAI LEBIH AWAL",
                               style: TextStyle(
                                   color: Colors.white,
@@ -301,6 +250,34 @@ class StudioCaptureScreen extends StatelessWidget {
                   ),
                 ),
 
+                if (vm.error != null)
+                  Positioned(
+                    top: 116,
+                    left: 24,
+                    right: 366,
+                    child: Center(
+                        child: Container(
+                      padding: const EdgeInsets.all(18),
+                      color: Colors.black87,
+                      child: Text(vm.error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 18)),
+                    )),
+                  ),
+                if (vm.preparing)
+                  const Positioned.fill(
+                      child: ColoredBox(
+                    color: Color(0xEE0A0C14),
+                    child: Center(
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: 20),
+                      Text('Menyiapkan QR unduhan…',
+                          style: TextStyle(color: Colors.white, fontSize: 20)),
+                    ])),
+                  )),
                 if (vm.isSessionExpired) _buildExpiredOverlay(context),
               ],
             ),

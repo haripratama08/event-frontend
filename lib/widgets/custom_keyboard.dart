@@ -9,6 +9,7 @@ class CustomKeyboard extends StatelessWidget {
   final VoidCallback? onSubmit;
   final VoidCallback? onToggleMode;
   final bool isNumpad;
+  final bool guestName;
 
   const CustomKeyboard({
     Key? key,
@@ -19,6 +20,7 @@ class CustomKeyboard extends StatelessWidget {
     this.onSubmit,
     this.onToggleMode,
     this.isNumpad = false,
+    this.guestName = false,
   }) : super(key: key);
 
   @override
@@ -74,7 +76,9 @@ class CustomKeyboard extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            isNumpad ? "Ganti ke Huruf (ABC)" : "Ganti ke Angka (123)",
+                            isNumpad
+                                ? "Ganti ke Huruf (ABC)"
+                                : "Ganti ke Angka (123)",
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 13,
@@ -109,8 +113,8 @@ class CustomKeyboard extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(
-                          color: primary.withOpacity(0.4), width: 1),
+                      side:
+                          BorderSide(color: primary.withOpacity(0.4), width: 1),
                     ),
                   ),
                   icon: const Icon(Icons.keyboard_hide_rounded,
@@ -130,7 +134,10 @@ class CustomKeyboard extends StatelessWidget {
           const SizedBox(height: 6),
 
           // Keyboard Body: Numpad vs QWERTY
-          if (isNumpad) _buildNumpadLayout(primary) else _buildQwertyLayout(primary),
+          if (isNumpad)
+            _buildNumpadLayout(primary)
+          else
+            _buildQwertyLayout(primary),
         ],
       ),
     );
@@ -257,9 +264,9 @@ class CustomKeyboard extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             _buildSpecialKey(
-              label: '@',
+              label: guestName ? '-' : '@',
               width: 58,
-              onTap: () => onKeyTap('@'),
+              onTap: () => onKeyTap(guestName ? '-' : '@'),
             ),
             ...['Z', 'X', 'C', 'V', 'B', 'N', 'M', '.', '_']
                 .map((k) => _buildKey(k)),
@@ -275,13 +282,14 @@ class CustomKeyboard extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _buildSpecialKey(
-              label: '.com',
-              width: 80,
-              onTap: () => onKeyTap('.com'),
-            ),
+            if (!guestName)
+              _buildSpecialKey(
+                label: '.com',
+                width: 80,
+                onTap: () => onKeyTap('.com'),
+              ),
             const SizedBox(width: 8),
-            _buildSpaceKey(width: 380),
+            _buildSpaceKey(width: guestName ? 460 : 380),
             const SizedBox(width: 8),
             if (onSubmit != null)
               _buildSubmitKey(primary, width: 120)

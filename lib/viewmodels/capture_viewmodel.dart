@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:math';
+import 'package:photobox_pro/config/app_config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:photobox_pro/services/socket_services.dart';
 import 'package:photobox_pro/services/storage_services.dart';
@@ -15,13 +16,6 @@ class CaptureViewModel extends ChangeNotifier {
   final SocketService _socketService;
   final StorageService _storageService;
 
-  // =========================================================================
-  // HOT-PATH ValueNotifiers
-  // These update very frequently and should NOT trigger full Consumer rebuild.
-  // Each has its own ValueListenableBuilder in the UI for granular updates.
-  // =========================================================================
-
-  /// Live camera feed — decoded JPEG bytes from background isolate.
   final ValueNotifier<Uint8List?> liveView = ValueNotifier(null);
 
   /// Session countdown timer — ticks every second.
@@ -32,11 +26,6 @@ class CaptureViewModel extends ChangeNotifier {
   /// Capture countdown (5,4,3,2,1) — ticks every second during capture.
   /// Uses ValueNotifier so only the countdown overlay rebuilds.
   final ValueNotifier<int> countdownNotifier = ValueNotifier(0);
-
-  // =========================================================================
-  // REGULAR STATE — updated infrequently on user actions.
-  // Uses notifyListeners() which is fine since it happens rarely (~10x/session).
-  // =========================================================================
 
   List<String> capturedPhotos = [];
 
@@ -49,14 +38,16 @@ class CaptureViewModel extends ChangeNotifier {
   bool isSessionExpired = false;
   bool isMirror = false;
 
-  // =========================================================================
-  // FRAME THROTTLING
-  // =========================================================================
+  final String _key = base64Url.encode(List<int>.generate(16, _randomByte));
+  static final _random = Random.secure();
+  static int _randomByte(int _) => _random.nextInt(256);
+  bool _disposed = false;
+  Timer? _captureTimeout;
+  int _attempt = 0;
+  String? error;
+  bool preparing = false;
+  Completer<Map?>? _result;
 
-  /// When true, a frame is currently being decoded in the background isolate.
-  /// New incoming frames are skipped until decoding finishes.
-  /// This prevents frame queue buildup when the backend sends at 80fps
-  /// but decoding + rendering can only handle ~60fps.
   bool _isProcessingFrame = false;
 
   Timer? sessionTimer;
@@ -78,14 +69,27 @@ class CaptureViewModel extends ChangeNotifier {
     userEmail = email;
 
     final settings = await _storageService.loadSettings();
+    if (_disposed) return;
     isMirror = settings['setting_mirror'];
-
-    _socketService.emit('set-active-user', userName);
-    _socketService.emit('set-mirror', isMirror);
 
     _startSessionTimer();
     _setupCameraListeners();
-    _socketService.emit('start-liveview');
+    _listen('connect', _connect);
+    if (_socketService.connected) _connect(null);
+  }
+
+  void _connect(dynamic _) {
+    if (_disposed || isSessionExpired) return;
+    if (!isFinalizing) {
+      error = null;
+      notifyListeners();
+    }
+    _socketService
+        .emit('start-new-session', {'userName': userName, 'key': _key});
+    if (!isFinalizing && !isCapturing) {
+      _socketService.emit('set-mirror', isMirror);
+      _socketService.emit('start-liveview');
+    }
   }
 
   void _startSessionTimer() {
@@ -97,7 +101,6 @@ class CaptureViewModel extends ChangeNotifier {
         return;
       }
       sessionDurationNotifier.value = current - 1;
-      // ✅ NO notifyListeners() here!
       // Only the session timer ValueListenableBuilder rebuilds.
       // The rest of the screen stays untouched.
     });
@@ -111,53 +114,94 @@ class CaptureViewModel extends ChangeNotifier {
     isCapturing = false;
     isSessionExpired = true;
     _socketService.emit('stop-liveview');
-    _socketService.emit('session-expired', {
-      'userName': userName,
-      'userWA': userWA,
-      'userEmail': userEmail,
-      'frameName': frameConfig['name'],
-    });
+    _captureTimeout?.cancel();
+    if (_socketService.connected) _socketService.emit('end-session', _key);
     notifyListeners(); // Full rebuild needed to show expired overlay
   }
 
+  final _listeners = <String, dynamic Function(dynamic)>{};
+
+  void _listen(String event, dynamic Function(dynamic) callback) {
+    _listeners[event] = callback;
+    _socketService.on(event, callback);
+  }
+
   void _setupCameraListeners() {
-    _socketService.on('liveview-frame', (data) {
-      if (tempPreviewPhoto == null && (!isCapturing || countdown > 0)) {
-        // ✅ Frame throttling: skip this frame if previous is still decoding.
-        // At 80fps from backend, we receive a frame every ~12.5ms.
-        // Decoding + rendering takes ~10-16ms, so we skip excess frames
-        // rather than letting them queue up and cause memory pressure.
-        if (_isProcessingFrame) return;
-        _isProcessingFrame = true;
-
-        // ✅ Decode base64 in a separate isolate via compute().
-        // This frees the UI thread from ~5-10ms of blocking work per frame,
-        // which is critical for maintaining 60fps (16.6ms budget per frame).
-        compute(_decodeBase64Frame, data as String).then((bytes) {
-          liveView.value = bytes;
-          _isProcessingFrame = false;
-        });
+    _listen('liveview-frame', (data) async {
+      if (_isProcessingFrame ||
+          isFinalizing ||
+          isSessionExpired ||
+          (isCapturing && countdown == 0)) return;
+      _isProcessingFrame = true;
+      try {
+        final bytes = await compute(_decodeBase64Frame, data as String);
+        if (!_disposed) liveView.value = bytes;
+      } on FormatException {
+        // Skip a damaged preview frame.
+      } finally {
+        _isProcessingFrame = false;
       }
     });
 
-    _socketService.on('photo-ready', (data) {
-      if (isCapturing) {
-        tempPreviewPhoto =
-            "${data['url']}?v=${DateTime.now().millisecondsSinceEpoch}";
-        countdown = 0;
-        countdownNotifier.value = 0;
-        notifyListeners();
+    _listen('photo-ready', (data) {
+      if (isFinalizing || isSessionExpired || tempPreviewPhoto != null) return;
+      if (data['requestId'] != null &&
+          (!isCapturing || data['requestId'] != _attempt)) return;
+      final url = Uri.tryParse(data['url']?.toString() ?? '');
+      if (url == null || !url.path.startsWith('/photos/')) {
+        _captureFailed();
+        return;
       }
+      countdownTimer?.cancel();
+      _captureTimeout?.cancel();
+      isCapturing = true;
+      countdown = 0;
+      countdownNotifier.value = 0;
+      error = null;
+      tempPreviewPhoto =
+          Uri.parse(AppConfig.socketBaseUrl).resolve(url.path).toString();
+      notifyListeners();
     });
+    _listen('photo-error', (data) {
+      if (data['requestId'] == _attempt) _captureFailed();
+    });
+    _listen('session-results-ready', (data) {
+      if (data['requestId'] == _attempt) _finishRequest(data);
+    });
+    _listen('session-error', (data) {
+      if (data['requestId'] == _attempt) _finishRequest(null);
+    });
+    _listen('disconnect', (_) {
+      _finishRequest(null);
+      _captureFailed();
+      liveView.value = null;
+    });
+  }
+
+  void _captureFailed() {
+    if (!isCapturing || tempPreviewPhoto != null) return;
+    countdownTimer?.cancel();
+    _captureTimeout?.cancel();
+    countdown = 0;
+    countdownNotifier.value = 0;
+    isCapturing = false;
+    error = 'Foto belum diterima. Periksa kamera lalu tekan tombol foto lagi.';
+    if (_socketService.connected) _socketService.emit('start-liveview');
+    notifyListeners();
   }
 
   void startCaptureSequence() {
     if (capturedPhotos.length >= frameConfig['slot_count'] ||
         isCapturing ||
-        isSessionExpired) {
+        isFinalizing ||
+        isSessionExpired) return;
+    if (!_socketService.connected) {
+      error = 'Koneksi terputus. Tunggu hingga kamera tersambung kembali.';
+      notifyListeners();
       return;
     }
-    _socketService.emit('set-active-user', userName);
+    _attempt++;
+    error = null;
     isCapturing = true;
     countdown = 5;
     countdownNotifier.value = 5;
@@ -168,7 +212,6 @@ class CaptureViewModel extends ChangeNotifier {
       if (countdown > 1) {
         countdown--;
         countdownNotifier.value = countdown;
-        // ✅ NO notifyListeners() for intermediate countdown ticks (5→4→3→2).
         // Only the countdown ValueListenableBuilder rebuilds the number display.
       } else {
         timer.cancel();
@@ -176,7 +219,8 @@ class CaptureViewModel extends ChangeNotifier {
         countdown = 0;
         countdownNotifier.value = 0;
         _socketService.emit('stop-liveview');
-        _socketService.emit('take-photo');
+        _captureTimeout = Timer(const Duration(seconds: 30), _captureFailed);
+        _socketService.emit('take-photo', {'key': _key, 'requestId': _attempt});
         notifyListeners(); // Needed: triggers flash effect (isCapturing && countdown==0)
       }
     });
@@ -223,23 +267,59 @@ class CaptureViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void stopSession() {
+  void _finishRequest(Map? result) {
+    final pending = _result;
+    _result = null;
+    pending?.complete(result);
+  }
+
+  Future<Map?> prepareResult() async {
+    if (preparing ||
+        isCapturing ||
+        isSessionExpired ||
+        capturedPhotos.isEmpty) {
+      return null;
+    }
     sessionTimer?.cancel();
-    countdownTimer?.cancel();
-    countdown = 0;
-    countdownNotifier.value = 0;
-    _socketService.emit('stop-liveview');
     isFinalizing = true;
+    preparing = true;
+    error = null;
     notifyListeners();
+    Map? result;
+    if (_socketService.connected) {
+      final pending = Completer<Map?>();
+      _result = pending;
+      _socketService.emit('stop-liveview');
+      _socketService.emit('send-results', {
+        'key': _key,
+        'requestId': ++_attempt,
+        'photos': List.of(capturedPhotos),
+        'frameName': frameConfig['name'],
+        'generateGif': true,
+      });
+      result = await pending.future
+          .timeout(const Duration(seconds: 45), onTimeout: () => null);
+      _result = null;
+    }
+    if (_disposed) return null;
+    if (result?['ok'] == true &&
+        result?['downloadUrl'] is String &&
+        result?['qrCodeDataUrl'] is String) return result;
+    preparing = false;
+    error = 'QR belum tersedia. Periksa koneksi lalu coba lagi.';
+    notifyListeners();
+    return null;
   }
 
   @override
   void dispose() {
+    _disposed = true;
+    _finishRequest(null);
+    _captureTimeout?.cancel();
     sessionTimer?.cancel();
     countdownTimer?.cancel();
-    _socketService.off('liveview-frame');
-    _socketService.off('photo-ready');
-    _socketService.emit('stop-liveview');
+    _listeners.forEach(_socketService.off);
+    if (_socketService.connected) _socketService.emit('end-session', _key);
     liveView.dispose();
     sessionDurationNotifier.dispose();
     countdownNotifier.dispose();
